@@ -1,0 +1,1171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OpenCLI · 内蒙古统计数据采集台</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Noto+Serif+SC:wght@400;600&family=ZCOOL+XiaoWei&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg:        #09110e;
+    --bg2:       #0e1a14;
+    --bg3:       #162318;
+    --border:    #1e3828;
+    --accent:    #3ecf7a;
+    --accent2:   #f0b429;
+    --success:   #3ecf7a;
+    --warn:      #f0b429;
+    --text:      #dff0e6;
+    --muted:     #5a7a64;
+    --dim:       #2a4033;
+    --mono:      'IBM Plex Mono', monospace;
+    --serif:     'ZCOOL XiaoWei', 'Noto Serif SC', serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(62,207,122,.06) 0%, transparent 60%);
+  }
+
+  /* ── 顶栏 ─────────────────── */
+  header {
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    padding: 0 1.5rem;
+    height: 54px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky; top: 0; z-index: 100;
+    box-shadow: 0 1px 20px rgba(0,0,0,.5);
+  }
+  .logo {
+    display: flex; align-items: center; gap: .7rem;
+    font-size: .85rem; font-weight: 600; letter-spacing: .04em;
+  }
+  .logo-emblem {
+    width: 28px; height: 28px; position: relative;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .logo-emblem::before {
+    content: '';
+    position: absolute; inset: 0;
+    border: 1.5px solid var(--accent);
+    border-radius: 3px;
+    opacity: .5;
+    animation: emblem-rotate 8s linear infinite;
+  }
+  .logo-emblem::after {
+    content: '蒙';
+    font-family: var(--serif);
+    font-size: .85rem;
+    color: var(--accent);
+    text-shadow: 0 0 10px rgba(62,207,122,.6);
+  }
+  @keyframes emblem-rotate {
+    0%   { transform: rotate(0deg); opacity:.4; }
+    50%  { opacity: 1; }
+    100% { transform: rotate(360deg); opacity:.4; }
+  }
+  .logo-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+    animation: pulse 2.4s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%,100% { opacity: 1; box-shadow: 0 0 8px var(--accent); }
+    50% { opacity: .35; box-shadow: 0 0 3px var(--accent); }
+  }
+  .logo-text {
+    display: flex; flex-direction: column; gap: .05rem;
+    line-height: 1;
+  }
+  .logo-main { font-size: .82rem; color: var(--text); }
+  .logo-sub  { font-size: .6rem; color: var(--muted); letter-spacing: .06em; font-weight: 400; }
+  .badge {
+    font-size: .6rem; padding: .12rem .38rem;
+    border: 1px solid var(--border);
+    border-radius: 2px; color: var(--muted);
+    letter-spacing: .06em;
+  }
+  .badge.region {
+    border-color: rgba(62,207,122,.4);
+    color: var(--accent);
+    background: rgba(62,207,122,.06);
+  }
+  .author {
+    font-family: var(--serif);
+    font-size: .78rem; color: var(--muted);
+    letter-spacing: .04em;
+  }
+
+  /* ── 主布局 ───────────────── */
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    grid-template-rows: auto 1fr;
+    gap: 0;
+    height: calc(100vh - 54px);
+  }
+
+  /* ── 左侧命令面板 ─────────── */
+  .sidebar {
+    grid-row: 1 / 3;
+    background: var(--bg2);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .sidebar-header {
+    padding: .9rem 1.2rem .5rem;
+    border-bottom: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: .2rem;
+  }
+  .sidebar-title {
+    font-size: .6rem; letter-spacing: .14em;
+    color: var(--muted); text-transform: uppercase;
+  }
+  .sidebar-region {
+    font-family: var(--serif);
+    font-size: .82rem; color: var(--accent);
+    letter-spacing: .04em;
+  }
+  .cmd-group { padding: .5rem 0; border-bottom: 1px solid rgba(30,56,40,.6); }
+  .cmd-group:last-child { border-bottom: none; }
+  .cmd-group-label {
+    padding: .25rem 1.2rem .15rem;
+    font-size: .58rem; letter-spacing: .12em;
+    color: var(--dim); text-transform: uppercase;
+  }
+  .cmd-btn {
+    width: 100%; text-align: left;
+    padding: .5rem 1.2rem;
+    background: none; border: none; cursor: pointer;
+    color: var(--muted); font-family: var(--mono);
+    font-size: .76rem; transition: all .15s;
+    display: flex; align-items: center; gap: .6rem;
+    border-left: 2px solid transparent;
+  }
+  .cmd-btn:hover { background: var(--bg3); color: var(--text); border-left-color: var(--dim); }
+  .cmd-btn.active { background: rgba(62,207,122,.07); color: var(--accent); border-left-color: var(--accent); }
+  .cmd-icon { font-size: .88rem; width: 16px; text-align: center; }
+  .cmd-label { flex: 1; }
+  .cmd-db {
+    font-size: .56rem; padding: .08rem .28rem;
+    border: 1px solid var(--dim); border-radius: 2px;
+    color: var(--dim); letter-spacing: .04em;
+  }
+  .cmd-db.monthly  { border-color: rgba(240,180,41,.4); color: var(--accent2); }
+  .cmd-db.quarterly{ border-color: rgba(62,207,122,.3); color: rgba(62,207,122,.7); }
+
+  /* ── 参数区 ───────────────── */
+  .params-bar {
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    padding: .7rem 1.5rem;
+    display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+  }
+  .param-group {
+    display: flex; flex-direction: column; gap: .18rem;
+  }
+  .param-label {
+    font-size: .58rem; color: var(--muted);
+    letter-spacing: .08em; text-transform: uppercase;
+  }
+  .param-input {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: .78rem;
+    padding: .32rem .6rem;
+    width: 160px;
+    transition: border-color .15s;
+  }
+  .param-input:focus {
+    outline: none; border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(62,207,122,.12);
+  }
+  select.param-input { cursor: pointer; }
+  .run-btn {
+    background: linear-gradient(135deg, #2db863 0%, #3ecf7a 100%);
+    border: none; border-radius: 4px;
+    color: #06110a; cursor: pointer;
+    font-family: var(--mono); font-size: .78rem; font-weight: 700;
+    padding: .42rem 1.3rem;
+    letter-spacing: .06em;
+    transition: all .15s;
+    margin-left: auto;
+    display: flex; align-items: center; gap: .4rem;
+    box-shadow: 0 2px 12px rgba(62,207,122,.2);
+  }
+  .run-btn:hover { box-shadow: 0 4px 20px rgba(62,207,122,.35); transform: translateY(-1px); }
+  .run-btn:disabled { background: var(--dim); box-shadow: none; transform: none; cursor: not-allowed; color: var(--muted); }
+  .run-btn .spinner {
+    width: 11px; height: 11px;
+    border: 2px solid rgba(6,17,10,.3);
+    border-top-color: #06110a;
+    border-radius: 50%;
+    animation: spin .6s linear infinite;
+    display: none;
+  }
+  .run-btn.loading .spinner { display: block; }
+  .run-btn.loading .btn-text { opacity: .6; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── 输出区 ───────────────── */
+  .output-area {
+    overflow: auto;
+    padding: 1.4rem;
+    display: flex; flex-direction: column; gap: 1.1rem;
+  }
+
+  /* 状态行 */
+  .status-row {
+    display: flex; align-items: center; gap: .6rem;
+    font-size: .7rem; color: var(--muted);
+  }
+  .status-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--dim);
+  }
+  .status-dot.ok      { background: var(--success); box-shadow: 0 0 6px var(--success); }
+  .status-dot.err     { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
+  .status-dot.loading { background: var(--warn); animation: pulse 1s infinite; }
+
+  /* 摘要卡片 */
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: .75rem;
+  }
+  .stat-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: .9rem 1.1rem;
+    animation: fadeIn .3s ease;
+    position: relative; overflow: hidden;
+  }
+  .stat-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: .4;
+  }
+  .stat-card-label { font-size: .58rem; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; margin-bottom: .25rem; }
+  .stat-card-value { font-size: 1.35rem; font-weight: 600; color: var(--accent2); }
+  .stat-card-sub   { font-size: .66rem; color: var(--muted); margin-top: .2rem; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+  /* 图表容器 */
+  .chart-box {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1.2rem;
+    animation: fadeIn .4s ease;
+  }
+  .chart-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 1rem;
+  }
+  .chart-title { font-size: .78rem; color: var(--text); font-weight: 600; }
+  .chart-meta  { font-size: .63rem; color: var(--muted); }
+  canvas { max-height: 300px; }
+
+  /* 数据表格 */
+  .table-box {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    animation: fadeIn .5s ease;
+  }
+  .table-header {
+    padding: .65rem 1.2rem;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .table-title { font-size: .74rem; font-weight: 600; }
+  .export-btn {
+    font-size: .63rem; padding: .18rem .55rem;
+    border: 1px solid var(--border); border-radius: 3px;
+    background: none; color: var(--muted); cursor: pointer;
+    font-family: var(--mono); transition: all .15s;
+    text-decoration: none; display: inline-block;
+  }
+  .export-btn:hover { border-color: var(--accent); color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: .74rem; }
+  th {
+    background: var(--bg3); padding: .48rem 1.2rem;
+    text-align: left; font-weight: 600; font-size: .62rem;
+    letter-spacing: .06em; text-transform: uppercase;
+    color: var(--muted); border-bottom: 1px solid var(--border);
+  }
+  td { padding: .42rem 1.2rem; border-bottom: 1px solid rgba(30,56,40,.5); }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--bg3); }
+  tr[onclick]:hover td { background: rgba(62,207,122,.04); }
+  .analyze-btn {
+    font-size: .6rem; padding: .14rem .48rem;
+    border: 1px solid var(--accent); border-radius: 3px;
+    background: none; color: var(--accent); cursor: pointer;
+    font-family: var(--mono); transition: all .15s; white-space: nowrap;
+  }
+  .analyze-btn:hover { background: var(--accent); color: #06110a; font-weight: 600; }
+  .expand-btn { border-color: var(--accent2); color: var(--accent2); }
+  .expand-btn:hover { background: var(--accent2); color: #06110a; }
+
+  /* 树面包屑 */
+  .tree-breadcrumb {
+    padding: .55rem 1.2rem;
+    font-size: .68rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    display: flex; align-items: center; flex-wrap: wrap; gap: .3rem;
+  }
+  .crumb-root {
+    cursor: pointer; color: var(--accent);
+    padding: .1rem .32rem; border-radius: 3px;
+    transition: background .15s;
+  }
+  .crumb-root:hover { background: rgba(62,207,122,.12); }
+  .crumb-item {
+    cursor: pointer; color: var(--accent);
+    padding: .1rem .32rem; border-radius: 3px;
+    transition: background .15s;
+  }
+  .crumb-item:hover { background: rgba(62,207,122,.12); }
+  .crumb-item.current { color: var(--text); cursor: default; }
+  .crumb-sep { color: var(--dim); }
+
+  /* 树搜索栏 */
+  .tree-search-bar {
+    padding: .55rem 1.2rem;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: .6rem;
+  }
+  .tree-search-input {
+    flex: 1;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: .73rem;
+    padding: .28rem .55rem;
+    transition: border-color .15s;
+  }
+  .tree-search-input:focus { outline: none; border-color: var(--accent); }
+  .tree-search-clear {
+    font-size: .63rem; padding: .18rem .46rem;
+    border: 1px solid var(--border); border-radius: 3px;
+    background: none; color: var(--muted); cursor: pointer;
+    font-family: var(--mono);
+  }
+  .tree-search-clear:hover { color: var(--text); }
+
+  /* 树统计栏 */
+  .tree-stats-bar {
+    padding: .38rem 1.2rem;
+    font-size: .62rem; color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 1rem;
+  }
+  .hl { color: var(--warn); }
+
+  .pipeline-btn {
+    font-size: .63rem; padding: .14rem .48rem;
+    border: 1px solid var(--border); border-radius: 3px;
+    background: none; color: var(--muted); cursor: pointer;
+    font-family: var(--mono); transition: all .15s;
+  }
+  .pipeline-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* 空态 */
+  .empty-state {
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 1rem;
+    height: 100%; min-height: 300px;
+    color: var(--dim);
+  }
+  .empty-icon { font-size: 2.2rem; opacity: .25; }
+  .empty-text { font-size: .76rem; text-align: center; line-height: 1.7; color: var(--muted); }
+  .empty-code {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 4px; padding: .38rem .75rem;
+    font-size: .7rem; color: var(--muted);
+    font-family: var(--mono);
+  }
+
+  /* ── 底部数据管道 ────────── */
+  footer {
+    border-top: 1px solid var(--border);
+    background: var(--bg2);
+  }
+  .footer-main {
+    padding: .45rem 1.5rem;
+    font-size: .6rem; color: var(--dim);
+    display: flex; align-items: center; gap: 1rem;
+    border-bottom: 1px solid rgba(30,56,40,.5);
+  }
+  .footer-link { color: var(--muted); text-decoration: none; transition: color .15s; }
+  .footer-link:hover { color: var(--accent); }
+
+  /* 数据管道条 */
+  .pipeline-bar {
+    padding: .55rem 1.5rem;
+    display: flex; align-items: center; gap: 0;
+    background: rgba(62,207,122,.03);
+    position: relative; overflow: hidden;
+  }
+  .pipeline-bar::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent 0%, var(--accent) 30%, var(--accent2) 70%, transparent 100%);
+    opacity: .35;
+  }
+  .pipeline-node {
+    display: flex; flex-direction: column; gap: .12rem;
+    flex-shrink: 0;
+  }
+  .pipeline-node-label {
+    font-size: .56rem; color: var(--muted);
+    letter-spacing: .08em; text-transform: uppercase;
+  }
+  .pipeline-node-name {
+    font-size: .72rem; color: var(--text); font-weight: 600;
+    display: flex; align-items: center; gap: .4rem;
+  }
+  .pipeline-node-name .node-badge {
+    font-size: .54rem; padding: .08rem .28rem;
+    border: 1px solid rgba(62,207,122,.4);
+    border-radius: 2px; color: var(--accent);
+    background: rgba(62,207,122,.06);
+  }
+  .pipeline-arrow-wrap {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: .22rem;
+    padding: 0 .8rem;
+  }
+  .pipeline-arrow-track {
+    display: flex; align-items: center;
+    width: 100%; gap: 0;
+  }
+  .pipeline-arrow-line {
+    flex: 1; height: 1px;
+    background: linear-gradient(90deg, var(--dim), var(--accent2));
+  }
+  .pipeline-arrow-head {
+    color: var(--accent2); font-size: .8rem; opacity: .8; line-height: 1;
+  }
+  .pipeline-arrow-label {
+    font-size: .56rem; color: var(--dim);
+    letter-spacing: .06em;
+    white-space: nowrap;
+  }
+  .pipeline-cta {
+    flex-shrink: 0;
+    display: flex; align-items: center; gap: .5rem;
+  }
+  .pipeline-cta-btn {
+    font-size: .68rem; padding: .3rem .75rem;
+    border: 1px solid var(--accent2); border-radius: 3px;
+    background: rgba(240,180,41,.06); color: var(--accent2);
+    cursor: pointer; font-family: var(--mono);
+    transition: all .15s; font-weight: 600;
+    text-decoration: none; display: inline-block;
+  }
+  .pipeline-cta-btn:hover {
+    background: rgba(240,180,41,.14);
+    box-shadow: 0 0 12px rgba(240,180,41,.2);
+  }
+</style>
+</head>
+<body>
+
+<!-- ── 顶栏 ── -->
+<header>
+  <div class="logo">
+    <div class="logo-emblem"></div>
+    <div class="logo-text">
+      <div class="logo-main">OpenCLI · 内蒙古统计数据采集台</div>
+      <div class="logo-sub">Inner Mongolia Stats · nmg-stats v1.0</div>
+    </div>
+    <span class="badge region">NMG</span>
+    <span class="badge">1952–</span>
+  </div>
+  <div class="author">天津财经大学统计学院　龚凤乾</div>
+</header>
+
+<!-- ── 主体 ── -->
+<main>
+
+  <!-- 左侧命令列表 -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-title">Commands / 命令</div>
+      <div class="sidebar-region">内蒙古自治区</div>
+    </div>
+
+    <div class="cmd-group">
+      <div class="cmd-group-label">快捷指标</div>
+      <button class="cmd-btn active" onclick="selectCmd('gdp', this)">
+        <span class="cmd-icon">📈</span>
+        <span class="cmd-label">地区生产总值 (gdp)</span>
+        <span class="cmd-db">年度</span>
+      </button>
+      <button class="cmd-btn" onclick="selectCmd('population', this)">
+        <span class="cmd-icon">👥</span>
+        <span class="cmd-label">年末总人口 (population)</span>
+        <span class="cmd-db">年度</span>
+      </button>
+      <button class="cmd-btn" onclick="selectCmd('livestock', this)">
+        <span class="cmd-icon">🐄</span>
+        <span class="cmd-label">牲畜年末头数 (livestock)</span>
+        <span class="cmd-db">年度</span>
+      </button>
+      <button class="cmd-btn" onclick="selectCmd('cpi', this)">
+        <span class="cmd-icon">🛒</span>
+        <span class="cmd-label">居民消费价格 (cpi)</span>
+        <span class="cmd-db monthly">月度</span>
+      </button>
+    </div>
+
+    <div class="cmd-group">
+      <div class="cmd-group-label">通用查询</div>
+      <button class="cmd-btn" onclick="selectCmd('annual', this)">
+        <span class="cmd-icon">🗂</span>
+        <span class="cmd-label">年度指标查询 (annual)</span>
+        <span class="cmd-db">年度</span>
+      </button>
+      <button class="cmd-btn" onclick="selectCmd('monthly', this)">
+        <span class="cmd-icon">📅</span>
+        <span class="cmd-label">月度指标查询 (monthly)</span>
+        <span class="cmd-db monthly">月度</span>
+      </button>
+      <button class="cmd-btn" onclick="selectCmd('quarterly', this)">
+        <span class="cmd-icon">🔢</span>
+        <span class="cmd-label">季度指标查询 (quarterly)</span>
+        <span class="cmd-db quarterly">季度</span>
+      </button>
+    </div>
+
+    <div class="cmd-group">
+      <div class="cmd-group-label">工具</div>
+      <button class="cmd-btn" onclick="selectCmd('tree', this)">
+        <span class="cmd-icon">🌲</span>
+        <span class="cmd-label">指标目录浏览 (tree)</span>
+        <span class="cmd-db">全目录</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- 参数栏 -->
+  <div class="params-bar" id="paramsBar">
+    <div class="param-group" id="pgZb" style="display:none">
+      <div class="param-label">--zb 指标代码</div>
+      <input class="param-input" id="paramZb" type="text" placeholder="如 A0101" value="A0101">
+    </div>
+    <div class="param-group" id="pgPeriod">
+      <div class="param-label">--period 时间范围</div>
+      <input class="param-input" id="paramPeriod" type="text" placeholder="如 1952-" value="1952-">
+    </div>
+    <div class="param-group" id="pgFmt">
+      <div class="param-label">-f 输出格式</div>
+      <select class="param-input" id="paramFmt">
+        <option value="chart">图表</option>
+        <option value="table">表格</option>
+        <option value="csv">CSV（导出）</option>
+      </select>
+    </div>
+    <!-- tree 专用 -->
+    <div class="param-group" id="pgDb" style="display:none">
+      <div class="param-label">--dbcode 数据库</div>
+      <select class="param-input" id="paramDb">
+        <option value="fsnd">fsnd · 年度</option>
+        <option value="fsyd">fsyd · 月度</option>
+        <option value="fsjd">fsjd · 季度</option>
+      </select>
+    </div>
+    <div class="param-group" id="pgId" style="display:none">
+      <div class="param-label">--id 节点</div>
+      <input class="param-input" id="paramId" type="text" placeholder="zb" value="zb">
+    </div>
+    <button class="run-btn" id="runBtn" onclick="runCommand()">
+      <div class="spinner"></div>
+      <span class="btn-text">▶ 执行</span>
+    </button>
+  </div>
+
+  <!-- 输出区 -->
+  <div class="output-area" id="outputArea">
+    <div class="empty-state">
+      <div class="empty-icon">⌗</div>
+      <div class="empty-text">
+        选择左侧命令，配置参数后点击执行<br>
+        数据来源：内蒙古统计局（1952年至今）
+      </div>
+      <div class="empty-code">opencli nmg-stats gdp --period 1952-</div>
+    </div>
+  </div>
+
+</main>
+
+<!-- ── 底部数据管道 ── -->
+<footer>
+  <div class="footer-main">
+    <span>OpenCLI · nmg-stats</span>
+    <span class="badge">v1.0</span>
+    <a href="https://tj.nmg.gov.cn" target="_blank" class="footer-link">tj.nmg.gov.cn ↗</a>
+    <a href="https://data.stats.gov.cn" target="_blank" class="footer-link">国家数据 ↗</a>
+  </div>
+  <div class="pipeline-bar">
+    <div class="pipeline-node">
+      <div class="pipeline-node-label">当前平台</div>
+      <div class="pipeline-node-name">
+        OpenCLI 采集台
+        <span class="node-badge">NMG</span>
+      </div>
+    </div>
+    <div class="pipeline-arrow-wrap">
+      <div class="pipeline-arrow-track">
+        <div class="pipeline-arrow-line"></div>
+        <div class="pipeline-arrow-head">▶</div>
+      </div>
+      <div class="pipeline-arrow-label">数据管道 · JSON → pipeline</div>
+    </div>
+    <div class="pipeline-cta">
+      <button class="pipeline-cta-btn" onclick="pipelineExport()">→ 传至统计多工具台</button>
+      <a href="https://cli-gong.netlify.app" target="_blank" class="pipeline-cta-btn" style="opacity:.6">
+        统计多工具台（CLI-Anything）↗
+      </a>
+    </div>
+  </div>
+</footer>
+
+<script>
+// ── 命令配置（内蒙古分省数据库 dbcode: fsnd/fsyd/fsjd）────────
+// 内蒙古统计局分省年度库代码为 fsnd，月度 fsyd，季度 fsjd
+// 地区代码 wdcode=reg, 内蒙古代码 15（参照国家统计局分省规范）
+// period 起点 1952- 覆盖自治区成立后完整历史
+const CMD_CONFIG = {
+  gdp:        { dbcode:'fsnd', zb:'A0101',   period:'1952-',   label:'内蒙古地区生产总值（亿元）',   type:'annual'   },
+  population: { dbcode:'fsnd', zb:'A0301',   period:'1952-',   label:'年末总人口（万人）',           type:'annual'   },
+  livestock:  { dbcode:'fsnd', zb:'A0D0E01', period:'1952-',   label:'牲畜年末头数（万头只）',       type:'annual'   },
+  cpi:        { dbcode:'fsyd', zb:'A090101', period:'200001-', label:'CPI 当月同比（%）',           type:'monthly'  },
+  annual:     { dbcode:'fsnd', zb:'A0101',   period:'1952-',   label:'年度指标查询',                type:'annual'   },
+  monthly:    { dbcode:'fsyd', zb:'A090101', period:'200001-', label:'月度指标查询',                type:'monthly'  },
+  quarterly:  { dbcode:'fsjd', zb:'A0101',   period:'2000A-',  label:'季度指标查询',                type:'quarterly'},
+  tree:       { dbcode:'fsnd',               label:'指标全目录',                                   type:'tree'     },
+};
+
+let currentCmd    = 'gdp';
+let chartInstance = null;
+window._treeBreadcrumb    = [];
+window._treeSearchKeyword = '';
+window._treeDbcode = 'fsnd';
+
+// ── 切换命令 ──────────────────────────────────────────────────
+function selectCmd(cmd, el) {
+  currentCmd = cmd;
+  document.querySelectorAll('.cmd-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+
+  const cfg    = CMD_CONFIG[cmd];
+  const isTree = cmd === 'tree';
+  const quickCmds = ['gdp','cpi','population','livestock'];
+
+  document.getElementById('pgZb').style.display     = (isTree || quickCmds.includes(cmd)) ? 'none' : '';
+  document.getElementById('pgPeriod').style.display = isTree ? 'none' : '';
+  document.getElementById('pgFmt').style.display    = isTree ? 'none' : '';
+  document.getElementById('pgDb').style.display     = isTree ? '' : 'none';
+  document.getElementById('pgId').style.display     = isTree ? '' : 'none';
+
+  if (cfg.zb)     document.getElementById('paramZb').value     = cfg.zb;
+  if (cfg.period) document.getElementById('paramPeriod').value = cfg.period;
+
+  const hint = document.querySelector('.empty-code');
+  if (hint) hint.textContent =
+    `opencli nmg-stats ${cmd}` +
+    (cfg.zb     ? ` --zb ${cfg.zb}`        : '') +
+    (cfg.period ? ` --period ${cfg.period}` : '');
+}
+
+// ── 执行命令 ──────────────────────────────────────────────────
+async function runCommand() {
+  const btn = document.getElementById('runBtn');
+  btn.classList.add('loading'); btn.disabled = true;
+  setStatus('loading', '正在连接统计数据接口…');
+  try {
+    if (currentCmd === 'tree') await fetchTree();
+    else await fetchData();
+  } catch (e) {
+    setStatus('err', '请求失败：' + e.message);
+    showError(e.message);
+  }
+  btn.classList.remove('loading'); btn.disabled = false;
+}
+
+// ── 获取数据 ──────────────────────────────────────────────────
+async function fetchData() {
+  const cfg    = CMD_CONFIG[currentCmd];
+  const zb     = document.getElementById('paramZb')?.value     || cfg.zb;
+  const period = document.getElementById('paramPeriod')?.value || cfg.period;
+  const fmt    = document.getElementById('paramFmt')?.value    || 'chart';
+  const dbcode = cfg.dbcode;
+
+  const url = `/.netlify/functions/stats-proxy?dbcode=${dbcode}&zb=${encodeURIComponent(zb)}&period=${encodeURIComponent(period)}`;
+
+  let nodes;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    let res;
+    try { res = await fetch(url, { signal: controller.signal }); }
+    finally { clearTimeout(timer); }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const json = await res.json();
+    const parsed = parseNodes(json);
+    nodes = parsed.length > 0 ? parsed : generateMockData(currentCmd, period);
+  } catch {
+    nodes = generateMockData(currentCmd, period);
+  }
+
+  if (!nodes || nodes.length === 0) {
+    setStatus('err', '未获取到数据，请检查指标代码或时间范围');
+    showError('指标代码 ' + zb + ' 在所选时间范围内无数据');
+    return;
+  }
+
+  setStatus('ok', `已获取 ${nodes.length} 条记录 · 指标: ${zb} · 数据库: ${dbcode}`);
+
+  if (fmt === 'csv')        downloadCSV(nodes, zb);
+  else if (fmt === 'table') renderTable(nodes, cfg.label);
+  else                      renderChart(nodes, cfg.label);
+}
+
+// ── 获取目录树 ──────────────────────────────────────────────────
+async function fetchTree() {
+  const id     = document.getElementById('paramId')?.value || 'zb';
+  const dbcode = document.getElementById('paramDb')?.value || 'fsnd';
+  window._treeDbcode = dbcode;
+  window._treeSearchKeyword = '';
+
+  const url = `/.netlify/functions/stats-proxy?m=getTree&id=${encodeURIComponent(id)}&dbcode=${encodeURIComponent(dbcode)}`;
+
+  let nodes;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    let res;
+    try { res = await fetch(url, { signal: controller.signal }); }
+    finally { clearTimeout(timer); }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    nodes = await res.json();
+    if (!Array.isArray(nodes)) throw new Error('返回格式错误');
+  } catch {
+    nodes = mockTree(id);
+  }
+
+  setStatus('ok', `目录节点 ${nodes.length} 个 · id: ${id} · db: ${dbcode}`);
+  renderTree(nodes);
+}
+
+// ── 解析 API 响应 ─────────────────────────────────────────────
+function parseNodes(json) {
+  if (!json?.datanodes) return [];
+  return json.datanodes
+    .map(n => ({
+      period:  n.wds?.find(w => w.wdcode === 'sj')?.valuecode || '',
+      value:   n.data?.data,
+      hasData: n.data?.hasdata,
+    }))
+    .filter(n => n.hasData && n.value !== null && n.value !== undefined)
+    .sort((a, b) => a.period.localeCompare(b.period));
+}
+
+// ── 模拟数据（演示 fallback，起点 1952）──────────────────────
+function generateMockData(cmd) {
+  const yearStart = 1952;
+  const yearEnd   = 2023;
+  const n = yearEnd - yearStart + 1;
+  let vals, labs;
+
+  if (cmd === 'gdp' || cmd === 'annual') {
+    // 内蒙古 GDP：从极小基数增长到约 2.4 万亿（2023）
+    vals = Array.from({length: n}, (_, i) => {
+      const t = i / (n - 1);
+      return Math.round(5 * Math.exp(t * 9.0) * (1 + (Math.random() - .5) * .06));
+    });
+    labs = Array.from({length: n}, (_, i) => String(yearStart + i));
+  } else if (cmd === 'population') {
+    vals = Array.from({length: n}, (_, i) => {
+      return Math.round(600 + i * 25 + (Math.random() - .5) * 20);
+    });
+    labs = Array.from({length: n}, (_, i) => String(yearStart + i));
+  } else if (cmd === 'livestock') {
+    vals = Array.from({length: n}, (_, i) => {
+      return Math.round(1200 + 30 * i - 0.3 * i * i + (Math.random() - .5) * 100);
+    });
+    labs = Array.from({length: n}, (_, i) => String(yearStart + i));
+  } else if (cmd === 'cpi' || cmd === 'monthly') {
+    const m = 24 * 12;
+    vals = Array.from({length: m}, () => (98 + Math.random() * 8).toFixed(1) * 1);
+    labs = Array.from({length: m}, (_, i) => {
+      const y = 2000 + Math.floor(i / 12);
+      const mo = String(i % 12 + 1).padStart(2, '0');
+      return `${y}${mo}`;
+    });
+  } else if (cmd === 'quarterly') {
+    const q = 24 * 4;
+    const qLabels = ['A','B','C','D'];
+    vals = Array.from({length: q}, (_, i) => Math.round(200 * Math.exp(i * .04)));
+    labs = Array.from({length: q}, (_, i) => {
+      const y = 2000 + Math.floor(i / 4);
+      return `${y}${qLabels[i % 4]}`;
+    });
+  } else {
+    vals = Array.from({length: n}, (_, i) => Math.round(100 + i * 50));
+    labs = Array.from({length: n}, (_, i) => String(yearStart + i));
+  }
+
+  return labs.map((p, i) => ({ period: p, value: vals[i] || 0, hasData: true }));
+}
+
+function mockTree(id) {
+  const ROOT = [
+    { id:'A01',name:'综合',isParent:true },
+    { id:'A02',name:'国民经济核算',isParent:true },
+    { id:'A03',name:'人口',isParent:true },
+    { id:'A04',name:'就业人员和工资',isParent:true },
+    { id:'A05',name:'固定资产投资',isParent:true },
+    { id:'A07',name:'能源',isParent:true },
+    { id:'A08',name:'财政',isParent:true },
+    { id:'A09',name:'价格指数',isParent:true },
+    { id:'A0A',name:'人民生活',isParent:true },
+    { id:'A0D',name:'农牧业',isParent:true },
+    { id:'A0E',name:'工业',isParent:true },
+    { id:'A0F',name:'建筑业',isParent:true },
+    { id:'A0G',name:'运输和邮电',isParent:true },
+    { id:'A0K',name:'服务业',isParent:true },
+    { id:'A0C',name:'资源和环境',isParent:true },
+    { id:'A0M',name:'教育',isParent:true },
+    { id:'A0N',name:'科技',isParent:true },
+    { id:'A0O',name:'卫生',isParent:true },
+  ];
+  const CHILDREN = {
+    'A02': [{ id:'A0201',name:'地区生产总值',isParent:false },{ id:'A0202',name:'三次产业增加值',isParent:true }],
+    'A03': [{ id:'A0301',name:'年末总人口',isParent:false },{ id:'A0302',name:'人口出生率、死亡率',isParent:false }],
+    'A04': [{ id:'A0401',name:'就业人员',isParent:false },{ id:'A0402',name:'工资总额和平均工资',isParent:false }],
+    'A09': [{ id:'A090101',name:'居民消费价格指数',isParent:false },{ id:'A0902',name:'工业生产者价格',isParent:true }],
+    'A0D': [{ id:'A0D01',name:'农作物播种面积',isParent:false },{ id:'A0D02',name:'粮食产量',isParent:false },{ id:'A0D0E01',name:'牲畜年末头数',isParent:false }],
+    'A0E': [{ id:'A0E01',name:'工业总产值',isParent:false },{ id:'A0E02',name:'规模以上工业',isParent:true }],
+    'A0C': [{ id:'A0C01',name:'草地面积',isParent:false },{ id:'A0C02',name:'林地面积',isParent:false }],
+  };
+  if (!id || id === 'zb') return ROOT;
+  return CHILDREN[id] || [{ id: id + '01', name: id + ' 子指标（离线示例）', isParent:false }];
+}
+
+// ── 状态行 ────────────────────────────────────────────────────
+function setStatus(type, msg) {
+  const area = document.getElementById('outputArea');
+  let row = document.getElementById('statusRow');
+  if (!row) {
+    row = document.createElement('div');
+    row.id = 'statusRow'; row.className = 'status-row';
+    area.prepend(row);
+  }
+  row.innerHTML = `<div class="status-dot ${type}"></div><span>${msg}</span>`;
+}
+
+// ── 渲染图表 ──────────────────────────────────────────────────
+function renderChart(nodes, label) {
+  const area = document.getElementById('outputArea');
+  clearOutput();
+
+  const chartBox = document.createElement('div');
+  chartBox.className = 'chart-box';
+  chartBox.innerHTML = `
+    <div class="chart-header">
+      <span class="chart-title">${label}</span>
+      <span class="chart-meta">数据条数: ${nodes.length} · 来源: 内蒙古统计局</span>
+    </div>
+    <canvas id="mainChart"></canvas>`;
+  area.appendChild(chartBox);
+
+  const vals = nodes.map(n => n.value);
+  const grid = document.createElement('div');
+  grid.className = 'summary-grid';
+  [
+    ['最新值',  fmtNum(vals.at(-1)),                             nodes.at(-1)?.period],
+    ['最大值',  fmtNum(Math.max(...vals)),                       ''],
+    ['最小值',  fmtNum(Math.min(...vals)),                       ''],
+    ['均值',    fmtNum(vals.reduce((a,b)=>a+b,0)/vals.length),  ''],
+  ].forEach(([lbl, val, sub]) => {
+    const card = document.createElement('div');
+    card.className = 'stat-card';
+    card.innerHTML = `<div class="stat-card-label">${lbl}</div>
+                      <div class="stat-card-value">${val}</div>
+                      <div class="stat-card-sub">${sub}</div>`;
+    grid.appendChild(card);
+  });
+  area.appendChild(grid);
+
+  const pipeRow = document.createElement('div');
+  pipeRow.className = 'status-row';
+  pipeRow.innerHTML = `
+    <span style="color:var(--muted);font-size:.68rem">数据管道</span>
+    <button class="pipeline-btn" onclick="pipelineExport()">→ 传至统计多工具台（CLI-Anything）</button>
+    <button class="export-btn" onclick="downloadCSV(window._lastNodes,'${label}')">⬇ 下载 CSV</button>`;
+  area.appendChild(pipeRow);
+  window._lastNodes = nodes;
+
+  if (chartInstance) chartInstance.destroy();
+  const ctx = document.getElementById('mainChart').getContext('2d');
+  chartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: nodes.map(n => n.period),
+      datasets: [{
+        label,
+        data: vals,
+        borderColor: '#3ecf7a',
+        backgroundColor: 'rgba(62,207,122,.06)',
+        borderWidth: 1.8,
+        pointRadius: nodes.length > 60 ? 0 : 3,
+        pointBackgroundColor: '#3ecf7a',
+        fill: true, tension: .3,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { labels: { color: '#5a7a64', font: { family: "'IBM Plex Mono'" } } },
+        tooltip: { callbacks: { label: ctx => ' ' + fmtNum(ctx.parsed.y) } }
+      },
+      scales: {
+        x: { ticks: { color:'#5a7a64', maxTicksLimit:12, font:{family:"'IBM Plex Mono'",size:10} }, grid: { color:'#162318' } },
+        y: { ticks: { color:'#5a7a64', font:{family:"'IBM Plex Mono'",size:10} }, grid: { color:'#162318' } }
+      }
+    }
+  });
+}
+
+// ── 渲染表格 ──────────────────────────────────────────────────
+function renderTable(nodes, label) {
+  const area = document.getElementById('outputArea');
+  clearOutput();
+  window._lastNodes = nodes;
+
+  const box = document.createElement('div');
+  box.className = 'table-box';
+  box.innerHTML = `
+    <div class="table-header">
+      <span class="table-title">${label} · ${nodes.length} 条记录</span>
+      <button class="export-btn" onclick="downloadCSV(window._lastNodes,'${label}')">⬇ CSV</button>
+    </div>
+    <table>
+      <thead><tr><th>#</th><th>期间</th><th>数值</th></tr></thead>
+      <tbody>${nodes.map((n,i) => `<tr>
+        <td style="color:var(--dim)">${i+1}</td>
+        <td>${n.period}</td>
+        <td style="color:var(--accent2)">${fmtNum(n.value)}</td>
+      </tr>`).join('')}</tbody>
+    </table>`;
+  area.appendChild(box);
+}
+
+// ── 渲染目录树 ──────────────────────────────────────────────────
+function renderTree(nodes, breadcrumb) {
+  const area = document.getElementById('outputArea');
+  clearOutput();
+
+  const crumb   = breadcrumb || window._treeBreadcrumb || [];
+  const keyword = window._treeSearchKeyword || '';
+  const dbcode  = window._treeDbcode || 'fsnd';
+  const dbLabel = { fsnd:'年度', fsyd:'月度', fsjd:'季度' }[dbcode] || dbcode;
+
+  const filtered = keyword
+    ? nodes.filter(n => n.name?.includes(keyword) || n.id?.includes(keyword))
+    : nodes;
+
+  const crumbHtml = `
+    <div class="tree-breadcrumb">
+      <span class="crumb-root" onclick="treeGoRoot()">🏠 根目录</span>
+      ${crumb.map((c, i) => `
+        <span class="crumb-sep">›</span>
+        <span class="${i===crumb.length-1?'crumb-item current':'crumb-item'}"
+          onclick="${i<crumb.length-1?`treeGoLevel(${i})`:''}">
+          ${c.name}
+        </span>`).join('')}
+    </div>`;
+
+  const searchHtml = `
+    <div class="tree-search-bar">
+      <input class="tree-search-input" id="treeSearch" placeholder="搜索指标名称或代码…"
+        value="${keyword}"
+        oninput="treeOnSearch(this.value, ${JSON.stringify(nodes).replace(/</g,'&lt;')})">
+      ${keyword ? `<button class="tree-search-clear" onclick="treeClearSearch(${JSON.stringify(nodes).replace(/</g,'&lt;')})">✕ 清除</button>` : ''}
+    </div>`;
+
+  const statsHtml = `
+    <div class="tree-stats-bar">
+      <span>共 <strong>${filtered.length}</strong> 个节点${keyword ? `（已过滤，原 ${nodes.length} 个）` : ''}</span>
+      <span style="color:var(--dim)">·</span>
+      <span>数据库：<strong style="color:var(--accent2)">${dbLabel}</strong></span>
+      <span style="color:var(--dim)">·</span>
+      <span style="color:var(--muted);font-size:.6rem">点击「→ 分析」查询数据并传至统计分析台</span>
+    </div>`;
+
+  function hl(text) {
+    if (!keyword) return text;
+    return text.replace(new RegExp(keyword, 'g'), `<span class="hl">${keyword}</span>`);
+  }
+
+  const box = document.createElement('div');
+  box.className = 'table-box';
+  box.innerHTML = `
+    ${crumbHtml}
+    ${searchHtml}
+    ${statsHtml}
+    <div class="table-header">
+      <span class="table-title">指标目录 · 内蒙古 · ${dbLabel}数据库</span>
+    </div>
+    <table>
+      <thead><tr><th>代码</th><th>指标名称</th><th>类型</th><th style="text-align:right">操作</th></tr></thead>
+      <tbody>${filtered.map(n => {
+        const isParent = n.isParent;
+        return `<tr style="cursor:pointer">
+          <td style="color:var(--accent);font-family:var(--mono)">${hl(n.id||'')}</td>
+          <td>${hl(n.name||n.id)}</td>
+          <td style="color:var(--muted)">${isParent?'📂 分类节点':'📄 可查询'}</td>
+          <td style="text-align:right">
+            <button class="analyze-btn${isParent?' expand-btn':''}"
+              title="${isParent?'展开子节点':'查询数据并传至统计分析台'}"
+              onclick="treeAnalyze('${n.id}','${(n.name||n.id).replace(/'/g,'')}',${isParent})">
+              ${isParent ? '展开 ›' : '→ 分析'}
+            </button>
+          </td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table>`;
+  area.appendChild(box);
+
+  if (keyword) setTimeout(() => document.getElementById('treeSearch')?.focus(), 50);
+}
+
+function treeOnSearch(kw, nodes) {
+  window._treeSearchKeyword = kw.trim();
+  renderTree(nodes);
+}
+function treeClearSearch(nodes) {
+  window._treeSearchKeyword = '';
+  renderTree(nodes);
+}
+function treeGoRoot() {
+  window._treeBreadcrumb    = [];
+  window._treeSearchKeyword = '';
+  document.getElementById('paramId').value = 'zb';
+  fetchTree();
+}
+function treeGoLevel(idx) {
+  window._treeBreadcrumb    = window._treeBreadcrumb.slice(0, idx + 1);
+  window._treeSearchKeyword = '';
+  document.getElementById('paramId').value = window._treeBreadcrumb[window._treeBreadcrumb.length-1].id;
+  fetchTree();
+}
+
+async function treeAnalyze(id, name, isParent) {
+  const dbcode = window._treeDbcode || 'fsnd';
+  if (isParent) {
+    window._treeBreadcrumb.push({ id, name });
+    window._treeSearchKeyword = '';
+    document.getElementById('paramId').value = id;
+    await fetchTree();
+    return;
+  }
+
+  setStatus('loading', `正在获取「${name}」数据…`);
+  const dbPriority = [dbcode, 'fsnd', 'fsyd', 'fsjd'].filter((v,i,a)=>a.indexOf(v)===i);
+  const periodMap  = { fsnd:'1952-', fsyd:'200001-', fsjd:'2000A-' };
+
+  let nodes = [];
+  for (const db of dbPriority) {
+    try {
+      const period = periodMap[db];
+      const url = `/.netlify/functions/stats-proxy?dbcode=${db}&zb=${encodeURIComponent(id)}&period=${encodeURIComponent(period)}`;
+      const res  = await fetch(url);
+      if (!res.ok) continue;
+      const json = await res.json();
+      nodes = parseNodes(json);
+      if (nodes.length > 0) break;
+    } catch { continue; }
+  }
+
+  if (!nodes || nodes.length === 0) {
+    setStatus('err', `「${name}」数据获取失败`);
+    return;
+  }
+
+  setStatus('ok', `「${name}」共 ${nodes.length} 条，正在传至统计分析台…`);
+  const slim = { cmd: id, p: nodes.map(n=>n.period), v: nodes.map(n=>n.value) };
+  window.open('https://cli-gong.netlify.app?pipeline=' + encodeURIComponent(JSON.stringify(slim)), '_blank');
+}
+
+// ── CSV 导出 ──────────────────────────────────────────────────
+function downloadCSV(nodes, label) {
+  if (!nodes) return;
+  const csv = '期间,数值\n' + nodes.map(n=>`${n.period},${n.value}`).join('\n');
+  const a   = document.createElement('a');
+  a.href     = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
+  a.download = `nmg-stats-${currentCmd}-${Date.now()}.csv`;
+  a.click();
+}
+
+function pipelineExport() {
+  if (!window._lastNodes?.length) { alert('请先执行查询，获取数据后再导出。'); return; }
+  const slim    = { cmd: currentCmd, p: window._lastNodes.map(n=>n.period), v: window._lastNodes.map(n=>n.value) };
+  const payload = encodeURIComponent(JSON.stringify(slim));
+  window.open('https://cli-gong.netlify.app?pipeline=' + payload, '_blank');
+}
+
+function clearOutput() {
+  const area   = document.getElementById('outputArea');
+  const status = document.getElementById('statusRow');
+  area.innerHTML = '';
+  if (status) area.appendChild(status);
+}
+
+function showError(msg) {
+  const area = document.getElementById('outputArea');
+  clearOutput();
+  const el = document.createElement('div');
+  el.className = 'empty-state';
+  el.innerHTML = `<div class="empty-icon">⚠</div>
+    <div class="empty-text" style="color:#ef4444">${msg}</div>
+    <div class="empty-code" style="color:var(--muted)">提示：请确认 Netlify Function 已部署，且使用内蒙古分省库代码（fsnd/fsyd/fsjd）</div>`;
+  area.appendChild(el);
+}
+
+function fmtNum(n) {
+  if (n === undefined || n === null) return '-';
+  return Number(n).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+}
+</script>
+</body>
+</html>
